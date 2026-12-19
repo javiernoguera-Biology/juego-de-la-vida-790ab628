@@ -1,0 +1,591 @@
+
+
+<!DOCTYPE html>
+
+<html lang="es">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Juego de la Vida de Conway</title>
+
+<style>
+
+* {
+
+  box-sizing: border-box;
+
+}
+
+body {
+
+  margin: 0;
+
+  padding: 18px;
+
+  background: #101923;
+
+  color: #eef4f8;
+
+  font-family: Arial, sans-serif;
+
+  text-align: center;
+
+}
+
+h1 {
+
+  font-size: 25px;
+
+  margin: 8px 0;
+
+}
+
+p {
+
+  color: #b9c8d3;
+
+  font-size: 14px;
+
+}
+
+#board {
+
+  display: grid;
+
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+
+  grid-template-rows: repeat(20, minmax(0, 1fr));
+
+  gap: 0;
+
+  width: min(92vw, 480px);
+
+  aspect-ratio: 1 / 1;
+
+  margin: 20px auto;
+
+  border: 1px solid #718596;
+
+  background: #263745;
+
+  touch-action: manipulation;
+
+}
+
+.cell {
+
+  min-width: 0;
+
+  min-height: 0;
+
+  background: #263745;
+
+  border: 1px solid #536575;
+
+  cursor: pointer;
+
+}
+
+.cell.alive {
+
+  background: #50d88b;
+
+  border: 1px solid #a1f5c2;
+
+}
+
+.controls {
+
+  display: flex;
+
+  justify-content: center;
+
+  flex-wrap: wrap;
+
+  gap: 8px;
+
+  max-width: 500px;
+
+  margin: 12px auto;
+
+}
+
+.controls button {
+
+  padding: 10px 13px;
+
+  border: 1px solid #61798b;
+
+  border-radius: 7px;
+
+  background: #263b4b;
+
+  color: white;
+
+  font-size: 14px;
+
+  cursor: pointer;
+
+}
+
+.controls button:active {
+
+  background: #41647a;
+
+}
+
+.speed {
+
+  margin: 18px auto;
+
+}
+
+input[type="range"] {
+
+  width: 180px;
+
+}
+
+#status {
+
+  color: #50d88b;
+
+  font-weight: bold;
+
+  margin: 12px;
+
+}
+
+</style>
+
+
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#101923">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Juego de la Vida">
+<link rel="apple-touch-icon" href="./icon-192.png">
+
+</head>
+
+<body>
+
+<h1>Juego de la Vida</h1>
+
+<p>Haz clic o toca las casillas para crear células.</p>
+
+<div id="board"></div>
+
+<div class="controls">
+
+  <button id="play">▶ Reproducir</button>
+
+  <button id="step">Siguiente generación</button>
+
+  <button id="random">Aleatorio</button>
+
+  <button id="glider">Planeador</button>
+
+  <button id="blinker">Parpadeador</button>
+
+  <button id="clear">Borrar</button>
+
+</div>
+
+<div class="speed">
+
+  Velocidad:
+
+  <input type="range" id="speed"
+
+         min="1" max="10" value="5">
+
+  <span id="speedValue">5</span>
+
+</div>
+
+<div id="status">Generación: 0 | Células: 0</div>
+
+<script>
+
+const SIZE = 20;
+
+const board = document.getElementById("board");
+
+const status = document.getElementById("status");
+
+const playButton = document.getElementById("play");
+
+const speedInput = document.getElementById("speed");
+
+const speedValue = document.getElementById("speedValue");
+
+let grid = [];
+
+let cells = [];
+
+let generation = 0;
+
+let running = false;
+
+let timer = null;
+
+// Crear tablero
+
+function createBoard() {
+
+  board.innerHTML = "";
+
+  grid = [];
+
+  cells = [];
+
+  for (let r = 0; r < SIZE; r++) {
+
+    grid[r] = [];
+
+    for (let c = 0; c < SIZE; c++) {
+
+      grid[r][c] = 0;
+
+      const cell = document.createElement("div");
+
+      cell.className = "cell";
+
+      cell.addEventListener("click", () => {
+
+        grid[r][c] = grid[r][c] ? 0 : 1;
+
+        render();
+
+      });
+
+      board.appendChild(cell);
+
+      cells.push(cell);
+
+    }
+
+  }
+
+  render();
+
+}
+
+// Dibujar células
+
+function render() {
+
+  let alive = 0;
+
+  for (let r = 0; r < SIZE; r++) {
+
+    for (let c = 0; c < SIZE; c++) {
+
+      const index = r * SIZE + c;
+
+      cells[index].classList.toggle(
+
+        "alive", grid[r][c] === 1
+
+      );
+
+      if (grid[r][c]) alive++;
+
+    }
+
+  }
+
+  status.textContent =
+
+    "Generación: " + generation +
+
+    " | Células: " + alive;
+
+}
+
+// Contar vecinas
+
+function countNeighbors(r, c) {
+
+  let total = 0;
+
+  for (let dr = -1; dr <= 1; dr++) {
+
+    for (let dc = -1; dc <= 1; dc++) {
+
+      if (dr === 0 && dc === 0) continue;
+
+      const nr = r + dr;
+
+      const nc = c + dc;
+
+      if (
+
+        nr >= 0 && nr < SIZE &&
+
+        nc >= 0 && nc < SIZE
+
+      ) {
+
+        total += grid[nr][nc];
+
+      }
+
+    }
+
+  }
+
+  return total;
+
+}
+
+// Calcular siguiente generación
+
+function nextGeneration() {
+
+  const next = [];
+
+  for (let r = 0; r < SIZE; r++) {
+
+    next[r] = [];
+
+    for (let c = 0; c < SIZE; c++) {
+
+      const neighbors = countNeighbors(r, c);
+
+      if (grid[r][c] === 1) {
+
+        next[r][c] =
+
+          (neighbors === 2 || neighbors === 3) ? 1 : 0;
+
+      } else {
+
+        next[r][c] = neighbors === 3 ? 1 : 0;
+
+      }
+
+    }
+
+  }
+
+  grid = next;
+
+  generation++;
+
+  render();
+
+}
+
+// Pausar
+
+function stop() {
+
+  running = false;
+
+  clearInterval(timer);
+
+  playButton.textContent = "▶ Reproducir";
+
+}
+
+// Reproducir
+
+function start() {
+
+  if (running) return;
+
+  running = true;
+
+  playButton.textContent = "⏸ Pausar";
+
+  const delay = 1100 - speedInput.value * 100;
+
+  timer = setInterval(nextGeneration, delay);
+
+}
+
+// Cambiar velocidad
+
+function updateSpeed() {
+
+  speedValue.textContent = speedInput.value;
+
+  if (running) {
+
+    stop();
+
+    start();
+
+  }
+
+}
+
+playButton.addEventListener("click", () => {
+
+  if (running) stop();
+
+  else start();
+
+});
+
+document.getElementById("step").addEventListener(
+
+  "click", () => {
+
+    stop();
+
+    nextGeneration();
+
+  }
+
+);
+
+document.getElementById("clear").addEventListener(
+
+  "click", () => {
+
+    stop();
+
+    grid = Array.from(
+
+      { length: SIZE },
+
+      () => Array(SIZE).fill(0)
+
+    );
+
+    generation = 0;
+
+    render();
+
+  }
+
+);
+
+// Configuración aleatoria
+
+document.getElementById("random").addEventListener(
+
+  "click", () => {
+
+    stop();
+
+    for (let r = 0; r < SIZE; r++) {
+
+      for (let c = 0; c < SIZE; c++) {
+
+        grid[r][c] = Math.random() < 0.3 ? 1 : 0;
+
+      }
+
+    }
+
+    generation = 0;
+
+    render();
+
+  }
+
+);
+
+// Insertar planeador
+
+document.getElementById("glider").addEventListener(
+
+  "click", () => {
+
+    stop();
+
+    grid = Array.from(
+
+      { length: SIZE },
+
+      () => Array(SIZE).fill(0)
+
+    );
+
+    const pattern = [
+
+      [0, 1, 0],
+
+      [0, 0, 1],
+
+      [1, 1, 1]
+
+    ];
+
+    for (let r = 0; r < 3; r++) {
+
+      for (let c = 0; c < 3; c++) {
+
+        grid[r + 3][c + 3] = pattern[r][c];
+
+      }
+
+    }
+
+    generation = 0;
+
+    render();
+
+  }
+
+);
+
+// Insertar parpadeador
+
+document.getElementById("blinker").addEventListener(
+
+  "click", () => {
+
+    stop();
+
+    grid = Array.from(
+
+      { length: SIZE },
+
+      () => Array(SIZE).fill(0)
+
+    );
+
+    grid[9][8] = 1;
+
+    grid[9][9] = 1;
+
+    grid[9][10] = 1;
+
+    generation = 0;
+
+    render();
+
+  }
+
+);
+
+speedInput.addEventListener("input", updateSpeed);
+
+// Inicializar
+
+createBoard();
+
+</script>
+
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./service-worker.js").catch(function (error) {
+      console.error("No se pudo registrar el modo sin conexión:", error);
+    });
+  });
+}
+</script>
+
+</body>
+
+</html>
